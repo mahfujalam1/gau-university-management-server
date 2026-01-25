@@ -52,16 +52,16 @@ const resendVerifyCode = catchAsync(async (req, res) => {
 });
 
 
-const getMyProfile = catchAsync(async (req, res) => {
-  const result = await UserServices.getMyProfile(req.user);
+// const getMyProfile = catchAsync(async (req, res) => {
+//   const result = await UserServices.getMyProfile(req.user);
 
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: 'Successfully retrieved your data',
-    data: result,
-  });
-});
+//   sendResponse(res, {
+//     statusCode: httpStatus.OK,
+//     success: true,
+//     message: 'Successfully retrieved your data',
+//     data: result,
+//   });
+// });
 
 
 
@@ -98,47 +98,43 @@ const blockUser = catchAsync(async (req, res) => {
 })
 
 
-const getSingleUser = catchAsync(async (req, res) => {
-  const result = await UserServices.getSingleUser(req.params.id);
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: 'User retrieved successfully',
-    data: result,
-  });
-});
+// const getSingleUser = catchAsync(async (req, res) => {
+//   const result = await UserServices.getSingleUser(req.params.id);
+//   sendResponse(res, {
+//     statusCode: httpStatus.OK,
+//     success: true,
+//     message: 'User retrieved successfully',
+//     data: result,
+//   });
+// });
 
 
-const getAllUser = catchAsync(async (req, res) => {
-  const result = await UserServices.getAllUser(req?.query);
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: 'users retrieved successfully',
-    data: result,
-  });
-});
+// const getAllUser = catchAsync(async (req, res) => {
+//   const result = await UserServices.getAllUser(req?.query);
+//   sendResponse(res, {
+//     statusCode: httpStatus.OK,
+//     success: true,
+//     message: 'users retrieved successfully',
+//     data: result,
+//   });
+// });
 
 
-const getDailyTip = catchAsync(async (req, res) => {
-  const result = await UserServices.getDailyTip();
+// const getDailyTip = catchAsync(async (req, res) => {
+//   const result = await UserServices.getDailyTip();
 
-  sendResponse(res, {
-    statusCode: httpStatus.OK,
-    success: true,
-    message: 'Daily tip retrieved successfully',
-    data: result
-  });
-});
+//   sendResponse(res, {
+//     statusCode: httpStatus.OK,
+//     success: true,
+//     message: 'Daily tip retrieved successfully',
+//     data: result
+//   });
+// });
 
 export const UserControllers = {
   createUser,
   verifyCode,
   resendVerifyCode,
-  getMyProfile,
   updateProfile,
   blockUser,
-  getSingleUser,
-  getAllUser,
-  getDailyTip
 };

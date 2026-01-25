@@ -1,18 +1,11 @@
 import httpStatus from "http-status";
-import { IOtherData, TUser, TUserRole } from "./user-interface";
+import { TUser, TUserRole } from "./user-interface";
 import AppError from "../../error/appError";
 import User from "./user-model";
 import sendEmail from "../../utilities/sendEmail";
 import registrationSuccessEmailBody from "../../mailTemplate/registerSucessEmail";
-import { JwtPayload } from "jsonwebtoken";
 import { createToken } from "./user.utils";
 import config from "../../config";
-import { Battle } from "../battle/battle.model";
-import { Post } from "../community/post.model";
-import { UserBadge } from "../userBadge/userBadge.model";
-import QueryBuilder from "../../builder/QueryBuilder";
-import { Monster } from "../monster/monster.model";
-import { dailyCravingTips, monster_power_messages } from "../../constant/monster_messages";
 
 const generateVerifyCode = (): number => {
   return Math.floor(100000 + Math.random() * 900000);
@@ -138,88 +131,6 @@ const resendVerifyCode = async (email: string) => {
   return null;
 };
 
-const getMyProfile = async (userData: JwtPayload) => {
-
-  const result = await User.findOne({ email: userData.email }).select('-password');
-
-  if (!result) {
-    throw new AppError(httpStatus.NOT_FOUND, 'User not found');
-  }
-
-  const battleProgressData = await Battle.aggregate([
-    {
-      $match: {
-        userId: result._id,
-        isDeleted: false
-      }
-    },
-    {
-      $group: {
-        _id: null,
-        totalProgress: { $sum: "$battleProgress" },
-        totalBattles: { $sum: 1 },
-        totalPossibleProgress: { $sum: 100 } // each battle has max 100% progress
-      }
-    },
-    {
-      $addFields: {
-        overallProgressPercentage: {
-          $cond: {
-            if: { $gt: ["$totalPossibleProgress", 0] },
-            then: {
-              $multiply: [
-                { $divide: ["$totalProgress", "$totalPossibleProgress"] },
-                100
-              ]
-            },
-            else: 0
-          }
-        }
-      }
-    },
-    {
-      $addFields: {
-        monsterOrderNumber: {
-          $min: [
-            {
-              $max: [
-                { $ceil: { $divide: ["$overallProgressPercentage", 10] } },
-                1
-              ]
-            },
-            11
-          ]
-        }
-      }
-    }
-  ]);
-
-  let monster = null;
-  console.log(battleProgressData)
-
-  if (battleProgressData.length > 0) {
-    const data = battleProgressData[0];
-
-    const monsterData = await Monster.findOne({ orderNumber: data.monsterOrderNumber })
-      .select('-orderNumber -createdAt -updatedAt -__v -_id')
-      .lean();
-
-    if (monsterData) {
-      // Get monster power message based on order number
-      const monsterPowerMessage = monster_power_messages[data.monsterOrderNumber as keyof typeof monster_power_messages] || '';
-
-      monster = {
-        ...monsterData,
-        monster_message: monsterPowerMessage
-      };
-    }
-  }
-
-  return {
-    ...result.toObject(),
-    monster
-  };
-};
 
 
 const updateProfile = async (id: string, imageUrl: string | undefined, fullName: string) => {
@@ -262,90 +173,11 @@ const blockUser = async (userId: string) => {
 
 
 
-const getSingleUser = async (id: string) => {
-  const user = await User.findById(id);
-  if (!user) {
-    throw new AppError(httpStatus.NOT_FOUND, 'User not found');
-  }
-  const battle = (await Battle.find({ userId: id, isDeleted: false, battleStatus: 'active' })).length
-  const post = (await Post.find({ authorId: id, isDeleted: false })).length
-  const earnBadge = (await UserBadge.find({ userId: id })).length
-  const other = {
-    activeBattle: battle,
-    earnBadge,
-    communityPost: post,
-  }
-  return { user, other };
-};
-
-
-const getAllUser = async (query: Record<string, unknown>) => {
-  const normalUserQuery = new QueryBuilder(
-    User.find(),
-    query,
-  )
-    .search(['fullName'])
-    .fields()
-    .filter()
-    .paginate()
-    .sort();
-
-  const meta = await normalUserQuery.countTotal();
-  const users = await normalUserQuery.modelQuery;
-
-  const result = await Promise.all(
-    users.map(async (user: TUser) => {
-      const battle = await Battle.find({ userId: user._id, isDeleted: false, }).countDocuments();
-      const post = await Post.find({ authorId: user._id, isDeleted: false }).countDocuments();
-      const earnBadge = await UserBadge.find({ userId: user._id }).countDocuments();
-
-      const other: IOtherData = {
-        activeBattle: battle,
-        earnBadge,
-        communityPost: post,
-      };
-
-      return { user, other };
-    })
-  );
-
-  return {
-    meta,
-    result,
-  };
-};
-
-
-const getDailyTip = async () => {
-  // Get current date as seed for consistent daily tip
-  const today = new Date();
-  const dateString = `${today.getFullYear()}-${today.getMonth() + 1}-${today.getDate()}`;
-
-  // Simple hash function to get consistent index for the day
-  let hash = 0;
-  for (let i = 0; i < dateString.length; i++) {
-    hash = ((hash << 5) - hash) + dateString.charCodeAt(i);
-    hash = hash & hash; // Convert to 32bit integer
-  }
-
-  // Get positive index within array length
-  const index = Math.abs(hash) % dailyCravingTips.length;
-
-  return {
-    tip: dailyCravingTips[index],
-    date: today.toISOString().split('T')[0]
-  };
-};
-
 
 export const UserServices = {
   createUserIntoDB,
-  getMyProfile,
   resendVerifyCode,
   verifyCode,
   updateProfile,
-  blockUser,
-  getSingleUser,
-  getAllUser,
-  getDailyTip
+  blockUser
 };

@@ -1,13 +1,12 @@
-import { Post } from "../community/post.model";
+
 import User from "../user/user-model";
 
 
 const getDashboardMetaData = async () => {
   const activeUser = (await User.find({ isBlocked: false, isDeleted: false })).length
   const blockUser = (await User.find({ isBlocked: true, isDeleted: false })).length
-  const totalPost = (await Post.find({ isDeleted: false })).length;
 
-  return { activeUser, blockUser, totalPost };
+  return { activeUser, blockUser };
 };
 
 const getUserChartData = async (year: number) => {

@@ -30,33 +30,12 @@ router.patch(
     UserControllers.updateProfile
 );
 
-router.get(
-    '/get-my-profile',
-    auth(USER_ROLE.user, USER_ROLE.admin, ),
-    UserControllers.getMyProfile
-);
 
 router.patch('/block-user/:userId', 
     auth(USER_ROLE.admin), 
     UserControllers.blockUser
 );
 
-router.get(
-    '/get-single-user/:id',
-    auth(USER_ROLE.admin),
-    UserControllers.getSingleUser,
-);
 
-router.get(
-    '/get-all-users',
-    auth(USER_ROLE.admin),
-    UserControllers.getAllUser,
-);
-
-router.get(
-    '/daily-tip',
-    auth(USER_ROLE.admin, USER_ROLE.user), // if you want to protect this route
-    UserControllers.getDailyTip
-);
 
 export const UserRoutes = router;
