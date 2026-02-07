@@ -5,18 +5,12 @@ import sendResponse from "../../utilities/sendResponse";
 import httpStatus from "http-status";
 
 const logInUser = catchAsync(async (req, res, next) => {
-  const body = req.body;
+  const {code} = req.body;
+  console.log("code===========",code)
 
-  const result = await AuthServices.logInUserIntoDB(body);
+  const result = await AuthServices.logInUserIntoDB(code);
+  console.log(result)
 
-  if (!result) {
-    sendResponse(res, {
-      statusCode: httpStatus.NOT_FOUND,
-      success: false,
-      message: "No Data Found",
-      data: [],
-    });
-  }
 
   sendResponse(res, {
     statusCode: httpStatus.OK,
@@ -39,7 +33,6 @@ const forgetPassword = catchAsync(async (req, res) => {
 
 
 const changePassword = catchAsync(async (req, res) => {
-  console.log("===========", req.body);
   const { ...passwordData } = req.body;
   const result = await AuthServices.changePasswordIntoDB(
     req.user,
@@ -118,7 +111,6 @@ export const AuthControllers = {
   forgetPassword,
   changePassword,
   resendResetCode,
-  // resendVerifyCode,
   resetPassword,
   verifyResetOtp,
   deleteUser

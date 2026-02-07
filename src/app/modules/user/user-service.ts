@@ -82,12 +82,12 @@ const verifyCode = async (email: string, verifyCode: number) => {
   };
   const accessToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
   const refreshToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
 

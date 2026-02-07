@@ -25,7 +25,7 @@ app.use("/api/v1", router);
 
 const test = async (req: Request, res: Response) => {
   const user = await User.findOne()
-  res.send("Crave Crusher server is running Successfully.");
+  res.send("GAU UNIVERSITY server is running Successfully.");
 };
 
 

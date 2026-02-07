@@ -8,100 +8,134 @@ import AppError from "../../error/appError";
 import httpStatus from "http-status";
 import { TUserRole } from "../user/user-interface";
 import { createToken } from "../user/user.utils";
-import { TLogin } from "./auth-interface";
 import { JwtPayload } from "jsonwebtoken";
-import registrationSuccessEmailBody from "../../mailTemplate/registerSucessEmail";
+import axios from "axios";
+import jwt from "jsonwebtoken";
+
 
 const generateVerifyCode = (): number => {
   return Math.floor(100000 + Math.random() * 900000);
 };
 
-const logInUserIntoDB = async (payload: TLogin & { playerId?: string }) => {
-  // Find the user by email
-  const user = await User.findOne({ email: payload.email });
-
-  if (!user) {
-    throw new AppError(httpStatus.NOT_FOUND, 'This user does not exist');
+const logInUserIntoDB = async (code: string) => {
+  if (!code) {
+    throw new AppError(400, 'Authorization code is required');
   }
 
-  // Check if the user is deleted
-  if (user.isDeleted) {
-    throw new AppError(httpStatus.FORBIDDEN, 'This user is already deleted');
-  }
+  /* --------------------------------
+     1️⃣ Exchange auth code → token
+  --------------------------------- */
+  const tokenRes = await axios.post(
+    config.canvas.token_url!,
+    new URLSearchParams({
+      grant_type: 'authorization_code',
+      client_id: config.canvas.client_id!,
+      client_secret: config.canvas.client_secret!,
+      redirect_uri: config.canvas.redirect_uri!,
+      code,
+    })
+  );
 
-  // Generate a new verification code
-  const verifyCode = generateVerifyCode();
+  const { access_token, expires_in } = tokenRes.data;
+  const headers = { Authorization: `Bearer ${access_token}` };
 
-  if (!user.isVerified || !user.isActive) {
-    user.verifyCode = verifyCode;
-    user.save();
+  /* --------------------------------
+     2️⃣ Canvas user profile
+  --------------------------------- */
+  const { data: canvasUser } = await axios.get(
+    `${config.canvas.api_base}/users/self/profile`,
+    { headers }
+  );
 
-   sendEmail({
-      email: payload.email,
-      subject: 'Activate Your Account',
-      html: registrationSuccessEmailBody(user.fullName, verifyCode),
-    });
+  /* --------------------------------
+     3️⃣ Enrollments (ROLE SOURCE)
+  --------------------------------- */
+  const { data: enrollments } = await axios.get(
+    `${config.canvas.api_base}/users/self/enrollments`,
+    {
+      headers,
+      params: {
+        state: ['active', 'invited'],
+        per_page: 100,
+      },
+    }
+  );
+  console.log({enrollments, canvasUser});
 
-    return { email_verification: false };
-  }
-
-  // Check if the user is blocked
-  if (user.isBlocked) {
-    throw new AppError(httpStatus.FORBIDDEN, 'This user is blocked');
-  }
-
-  // Check if the provided password matches the stored hashed password
-  if (!(await User.isPasswordMatched(payload?.password, user?.password))) {
-    throw new AppError(httpStatus.FORBIDDEN, 'Password does not match');
-  }
-
-  // Handle playerId update (same logic as your first example)
-  if (payload.playerId) {
-    const currentPlayerIds = user.playerIds || [];
-
-    // If already exists, remove it first (to avoid duplicates)
-    const filtered = currentPlayerIds.filter(
-      (id) => id !== payload.playerId
-    );
-
-    // Add the new one to the end
-    filtered.push(payload.playerId);
-
-    // If length > 3, remove from beginning
-    if (filtered.length > 3) {
-      filtered.shift();
+  /* --------------------------------
+     4️⃣ Resolve App Role (FINAL)
+  --------------------------------- */
+  const resolveRole = (): 'admin' | 'advisor' | 'student' | 'register' => {
+    // 🔴 ADMIN
+    if (
+      enrollments.some(
+        (e: any) =>
+          e.role === 'AccountAdmin' ||
+          e.type === 'AccountAdmin'
+      )
+    ) {
+      return 'admin';
     }
 
-    await User.findByIdAndUpdate(user._id, { playerIds: filtered });
-  }
+    // 🟡 TEACHER
+    if (enrollments.some((e: any) => e.type === 'TeacherEnrollment')) {
+      return 'advisor';
+    }
 
-  // Create the JWT payload for generating tokens
-  const jwtPayload = {
-    id: String(user._id),
-    email: user.email,
-    role: user.role as TUserRole,
+    // 🟢 STUDENT
+    if (enrollments.some((e: any) => e.type === 'StudentEnrollment')) {
+      return 'student';
+    }
+
+    // 🔵 TA / DESIGNER / OBSERVER
+    if (
+      enrollments.some((e: any) =>
+        ['TaEnrollment', 'DesignerEnrollment', 'ObserverEnrollment'].includes(
+          e.type
+        )
+      )
+    ) {
+      return 'register';
+    }
+
+    return 'student';
   };
 
-  // Create access and refresh tokens
-  const accessToken = createToken(
-    jwtPayload,
-    config.jwt_access_screet as string,
-    config.jwt_access_expires_in
-  );
-  const refreshToken = createToken(
-    jwtPayload,
-    config.jwt_access_screet as string,
-    config.jwt_access_expires_in
+  const role = resolveRole();
+
+  /* --------------------------------
+     5️⃣ Issue JWT
+  --------------------------------- */
+  const jwtToken = jwt.sign(
+    {
+      userId: canvasUser.id,
+      email: canvasUser.primary_email,
+      role,
+      canvasAccessToken: access_token,
+    },
+    config.jwt_access_secret!,
+    { expiresIn: '7d' }
   );
 
+  /* --------------------------------
+     6️⃣ Final Response
+  --------------------------------- */
   return {
-    id: user._id,
-    accessToken,
-    refreshToken,
+    success: true,
+    access_token: jwtToken,
+    user: {
+      id: canvasUser.id,
+      name: canvasUser.name,
+      email: canvasUser.primary_email,
+      avatar: canvasUser.avatar_url,
+      role,
+    },
+    canvas: {
+      expires_in,
+      access_token
+    },
   };
 };
-
-
 
 
 const changePasswordIntoDB = async (
@@ -172,12 +206,12 @@ const changePasswordIntoDB = async (
 
   const accessToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
   const refreshToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
 
@@ -309,12 +343,12 @@ const resetPassword = async (payload: {
   };
   const accessToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
   const refreshToken = createToken(
     jwtPayload,
-    config.jwt_access_screet as string,
+    config.jwt_access_secret as string,
     config.jwt_access_expires_in
   );
 
